@@ -1,8 +1,0 @@
-.env
-.venv/
-__pycache__/
-*.py[cod]
-# Local database and uploaded files
-backend/researchflow_backup.sql
-backend/media/
-*.sqlite3
