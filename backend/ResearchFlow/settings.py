@@ -2,11 +2,19 @@
 import os
 import sys
 from pathlib import Path
+from dotenv import load_dotenv
 
+
+# Base directories
 BASE_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BASE_DIR.parent
+
+
+# Load environment variables from project root .env
+load_dotenv(PROJECT_ROOT / ".env")
+
 
 # Allow Django to import the root-level ai_engine package
-PROJECT_ROOT = BASE_DIR.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 
@@ -32,6 +40,7 @@ INSTALLED_APPS = [
 ]
 
 
+# Middleware
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -46,6 +55,7 @@ MIDDLEWARE = [
 ROOT_URLCONF = 'ResearchFlow.urls'
 
 
+# Templates
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
