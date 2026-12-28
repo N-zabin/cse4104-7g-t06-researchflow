@@ -1,0 +1,8 @@
+Django==6.1.4
+djangorestframework
+djangorestframework-simplejwt
+psycopg[binary]
+google-genai
+langgraph
+pymupdf
+python-dotenv
