@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pymupdf
 
-
 def extract_text_from_pdf(pdf_path) -> str:
     """Extract page-labelled text from a PDF file.
 
