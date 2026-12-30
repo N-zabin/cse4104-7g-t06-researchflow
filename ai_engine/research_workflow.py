@@ -6,7 +6,6 @@ from langgraph.graph import END, START, StateGraph
 
 from ai_engine.gemini_client import generate_response
 
-
 class ResearchState(TypedDict):
     paper_text: str
     analysis: str
