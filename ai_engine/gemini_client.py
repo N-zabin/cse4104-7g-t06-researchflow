@@ -4,7 +4,6 @@ import os
 from functools import lru_cache
 
 import httpx
-
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
