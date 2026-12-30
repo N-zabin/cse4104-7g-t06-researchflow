@@ -2,7 +2,6 @@
 
 from ai_engine.gemini_client import generate_response
 
-
 def generate_matrix_entry(paper_analysis: str) -> str:
     if not isinstance(paper_analysis, str) or not paper_analysis.strip():
         raise ValueError("Paper analysis must be a non-empty string.")
