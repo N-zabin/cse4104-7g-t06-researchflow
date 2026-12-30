@@ -2,7 +2,6 @@
 
 from ai_engine.gemini_client import generate_response
 
-
 def analyze_research_gaps(paper_analyses: list[str]) -> str:
     if not isinstance(paper_analyses, (list, tuple)):
         raise TypeError("paper_analyses must be a list or tuple of analysis strings.")
