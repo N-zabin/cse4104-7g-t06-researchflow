@@ -1,13 +1,16 @@
-# ResearchFlow AI Engine 
+# ResearchFlow AI Engine
 
-## Platform and model
-- AI platform: Google Gemini API (`google-genai` Python SDK).
-- Model: configured through `GEMINI_MODEL` in the environment; the code does not hardcode a model name.
-- Workflow orchestration: LangGraph.
-- PDF text extraction: PyMuPDF. This implementation extracts selectable text only; it does not perform OCR on scanned PDFs.
+## Overview & Stack
+The `ai_engine` module provides standalone utilities for extracting text from academic PDFs, analyzing papers, generating literature-review matrix entries, and comparing multiple papers for potential research gaps.
 
-## Environment configuration
-Set these variables in the project's local `.env` file or deployment environment:
+- **AI Platform:** Google Gemini API (`google-genai` Python SDK)
+- **Model Configuration:** Read dynamically from `GEMINI_MODEL` (no hardcoded model name)
+- **Workflow Orchestration:** LangGraph
+- **PDF Extraction:** PyMuPDF (`pymupdf`) — selectable text only (no OCR)
+- **HTTP & Environment:** `httpx` (timeout handling) and `python-dotenv`
+
+## Environment Configuration
+Define these variables in your local `.env` file or deployment environment:
 
 ```dotenv
 GEMINI_API_KEY=your_api_key_here
@@ -15,54 +18,49 @@ GEMINI_MODEL=your_supported_model_name
 GEMINI_TIMEOUT_MS=60000
 ```
 
-Never commit `.env` or expose API keys in screenshots, reports, logs, or Git history. `GEMINI_TIMEOUT_MS` is optional and defaults to 60000 milliseconds.
+- `GEMINI_TIMEOUT_MS` is optional, defaults to `60000` ms, and must be a positive integer.
+- Never commit `.env` or expose API keys in logs, screenshots, reports, or Git history.
 
-## Features
-1. Extract text from PDF files and label extracted content with page numbers.
-2. Analyse a paper for research objectives, methodology, datasets, findings, limitations, and references.
-3. Generate a literature-review matrix entry containing method, dataset, findings, limitations, and source reference.
-4. Compare at least two paper analyses to suggest common limitations and potential research gaps.
+## Core Modules & Workflow
+1. **`pdf_extractor.py`** — Validates the file path (non-empty, exists, is a file, `.pdf` extension), rejects encrypted or text-empty PDFs, and extracts selectable text with page markers (`--- Page N ---`).
+2. **`research_workflow.py`** — Runs a single-node LangGraph workflow (`START -> analyze_paper -> END`) to extract objectives, methodology, datasets, main findings, limitations, and source references.
+3. **`matrix_generator.py`** — Converts a validated paper analysis into a concise Literature Review Matrix entry (Method Summary, Dataset Summary, Findings, Limitations, Source Reference).
+4. **`research_gap_analyzer.py`** — Compares at least two non-empty paper analyses to suggest common and paper-specific limitations, future research directions, tentative gaps, and supporting paper references.
+5. **`gemini_client.py`** — Initializes the Gemini client lazily (so Django startup does not fail if the key is unset), applies request timeouts, sends prompts to `GEMINI_MODEL`, and returns validated text responses.
 
-## AI workflow
-1. A PDF path is validated and opened by `pdf_extractor.py`.
-2. PyMuPDF extracts selectable text and page markers.
-3. `research_workflow.py` sends the paper text through a one-node LangGraph workflow.
-4. `matrix_generator.py` converts a validated analysis into a matrix entry.
-5. `research_gap_analyzer.py` compares at least two non-empty paper analyses.
-6. `gemini_client.py` sends prompts to the configured Gemini model and checks the response.
+## Prompt Engineering
+- **System-style Rules:** All prompts frame the model as an evidence-focused academic assistant. They prohibit inventing facts, metrics, citations, datasets, or page numbers, require marking missing details as unavailable, and distinguish author claims from interpretation.
+- **Inputs:** Extracted PDF text (for paper analysis) or previously generated analyses (for matrix and gap generation).
+- **Outputs:** Structured, human-readable text rather than strict JSON:
+  - *Paper analysis:* 6 labeled research sections with page references when markers exist.
+  - *Matrix entry:* 5 concise fields preserving reported numerical results.
+  - *Gap analysis:* Tentative gap suggestions tied back to the supplied papers, noting insufficient evidence or disagreements.
 
-## Prompt engineering
-### System-style instructions
-The prompts establish the role of an academic research assistant and require evidence-based extraction. They instruct the model not to invent facts, citations, references, datasets, or page numbers and to mark unavailable information explicitly.
+Because outputs are plain text, backend code should not assume headings or formatting will always be identical.
 
-### User prompt
-The user prompt is formed from the extracted paper text or previous paper analysis. The analysis prompt requests objectives, methodology, datasets, findings, limitations, and references. The matrix prompt requests five matrix fields. The gap prompt requests shared and paper-specific limitations, future research areas, suggested gaps, and supporting evidence.
+## Input Validation & Error Handling
+- Empty or invalid prompts, paper text, and matrix inputs raise `ValueError`.
+- Gap analysis rejects non-list/tuple inputs (`TypeError`) and fewer than two non-empty analyses (`ValueError`).
+- Missing PDF paths raise `FileNotFoundError`; non-file paths, non-PDF extensions, password-protected PDFs, and scanned/image-only PDFs raise `ValueError`.
+- Gemini errors are mapped to safe, actionable exceptions without exposing API keys or provider internals:
+  - `401` / `403` authentication failure → `RuntimeError`
+  - `429` rate limit / quota exceeded → `RuntimeError`
+  - `408` / `504`, `TimeoutError`, or `httpx.TimeoutException` → `TimeoutError`
+  - Other API errors, network failures, or empty responses → `RuntimeError`
 
-### Expected output
-- Paper analysis: six clearly labelled research-analysis sections.
-- Matrix entry: Method Summary, Dataset Summary, Findings, Limitations, Source Reference.
-- Gap analysis: limitations, future research areas, potential gaps, and supporting evidence tied to the supplied papers.
+The backend should catch these exceptions and return clean HTTP error responses.
 
-The model currently returns human-readable text, not a strict machine-validated JSON schema. Backend code should not assume that headings or formatting are always identical.
+## Limitations & Verification
+- Scanned or image-only PDFs are not processed (no OCR).
+- AI outputs (summaries, metrics, page numbers, and gap suggestions) may contain errors and must be verified against the original papers before academic use.
+- Citations and factual claims are not checked against external databases.
+- Retry/backoff logic, strict JSON schema validation, persistent storage, and UI rendering belong in the backend/application layer rather than these standalone modules.
 
-## Input and error handling
-- Empty prompts and empty paper text are rejected with `ValueError`.
-- Missing PDF files raise `FileNotFoundError`.
-- Unsupported file types, encrypted PDFs, and PDFs with no selectable text are rejected.
-- Gemini authentication, quota/rate-limit, timeout, API, network, and empty-response failures raise actionable exceptions.
-- The backend should catch these exceptions and return safe HTTP error responses without exposing credentials or provider internals.
-
-## Limitations and human verification
-- Scanned PDFs are not OCR-processed.
-- AI-generated summaries, metrics, page references, and research-gap suggestions can be wrong. Verify them against the original papers before academic submission.
-- The AI engine does not independently verify citations or factual claims against external databases.
-- Rate-limit retry/backoff policy, strict structured-output validation, persistent analysis storage, and frontend presentation are backend/application integration tasks, not implemented by these standalone modules.
-
-## Suggested manual tests
-1. Extract a known text-based PDF and confirm page markers are present.
-2. Try a missing path, non-PDF file, encrypted PDF, and scanned/image-only PDF.
-3. Run paper analysis and compare every numerical result and page reference with the original paper.
-4. Generate a matrix from a non-empty analysis.
-5. Call gap analysis with fewer than two valid analyses and confirm it rejects the input; then test with two or more analyses.
-6. Temporarily test missing/invalid API configuration and verify that no key is printed.
-7. Test quota/network/timeout failures through controlled mocks or the backend test suite; do not intentionally exhaust a real API quota.
+## Manual Test Checklist
+1. Extract a text-based PDF and verify `--- Page N ---` markers appear.
+2. Test a missing path, non-PDF file, encrypted PDF, and scanned PDF to confirm each is rejected cleanly.
+3. Run paper analysis and cross-check numerical results and page citations against the source PDF.
+4. Generate a matrix entry from a valid analysis and test rejection of an empty string.
+5. Call gap analysis with zero or one valid analysis (expects `ValueError`), then with two or more valid analyses.
+6. Test missing/invalid `GEMINI_API_KEY` or `GEMINI_MODEL` and confirm no secret is leaked in errors.
+7. Simulate quota, timeout (`httpx.TimeoutException`), and network errors using mocks rather than exhausting live quota.
