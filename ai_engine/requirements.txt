@@ -2,3 +2,4 @@ google-genai
 langgraph
 pymupdf
 python-dotenv
+httpx
